@@ -8,7 +8,7 @@
          allowBackup=false: the secure-storage session must not be copied into
          device/cloud backups and restored onto another device. -->
     <application
-        android:label="Oculus"
+        android:label="oculus-lite"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:usesCleartextTraffic="false"
