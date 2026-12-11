@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:provider/provider.dart';
 
 import 'screens/dashboard_screen.dart';
@@ -14,7 +13,7 @@ const String kLiteApiBaseUrl = String.fromEnvironment(
 );
 
 void main() {
-  runApp(const ProviderScope(child: OculusLiteApp()));
+  runApp(const OculusLiteApp());
 }
 
 /// Composition root. No login, no credentials, no private endpoints: the paper

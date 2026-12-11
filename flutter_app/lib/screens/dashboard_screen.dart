@@ -3,22 +3,18 @@ import 'package:flutter/semantics.dart';
 import 'package:provider/provider.dart';
 
 import '../models/dashboard_status.dart';
-import '../models/risk_summary.dart';
 import '../services/equity_data_provider.dart';
 import '../services/state_provider.dart';
-import '../widgets/drawdown_gauge.dart';
 import '../widgets/equity_chart.dart';
-import '../widgets/kill_switch_card.dart';
-import '../widgets/order_ticket_card.dart';
-import '../widgets/trade_analytics_summary.dart';
-import 'risk_tab.dart';
+import '../widgets/parameter_panel.dart';
 
-/// The signed-in dashboard: Overview, Risk, Strategies and Trades, each fed
-/// by one route of oculus/api_server.py through [OculusState].
+/// Read-only dashboard for the oculus-lite paper trader.
+///
+/// The original companion screen had login, live kill-switch, order ticket,
+/// champion ensembles and risk-rule tabs. Those are private-engine features;
+/// this screen keeps only equity, positions, recent fills and parameters.
 class DashboardScreen extends StatelessWidget {
-  const DashboardScreen({super.key, this.onLogout});
-
-  final VoidCallback? onLogout;
+  const DashboardScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -26,26 +22,17 @@ class DashboardScreen extends StatelessWidget {
     final hasStatus = context.select<OculusState, bool>((s) => s.status != null);
     final error = context.select<OculusState, String?>((s) => s.error);
 
-    final actions = <Widget>[
-      if (onLogout != null)
-        IconButton(
-          tooltip: 'Log out',
-          icon: const Icon(Icons.logout),
-          onPressed: onLogout,
-        ),
-    ];
-
     if (isLoading && !hasStatus) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
     if (!hasStatus) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Oculus Dashboard'), actions: actions),
+        appBar: AppBar(title: const Text('oculus-lite')),
         body: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text('Status unavailable: ${error ?? 'unknown error'}'),
+              Text('Paper API unavailable: ${error ?? 'unknown error'}'),
               const SizedBox(height: 12),
               ElevatedButton(
                 onPressed: () => context.read<OculusState>().refresh(),
@@ -61,20 +48,19 @@ class DashboardScreen extends StatelessWidget {
       length: 4,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Oculus Dashboard'),
-          actions: actions,
+          title: const Text('oculus-lite'),
           bottom: const TabBar(
             isScrollable: true,
             tabs: [
-              Tab(text: 'Overview', icon: Icon(Icons.dashboard_outlined)),
-              Tab(text: 'Risk', icon: Icon(Icons.warning_amber_outlined)),
-              Tab(text: 'Strategies', icon: Icon(Icons.psychology_outlined)),
-              Tab(text: 'Trades', icon: Icon(Icons.receipt_long_outlined)),
+              Tab(text: 'Equity', icon: Icon(Icons.show_chart)),
+              Tab(text: 'Positions', icon: Icon(Icons.account_balance_wallet_outlined)),
+              Tab(text: 'Fills', icon: Icon(Icons.receipt_long_outlined)),
+              Tab(text: 'Parameters', icon: Icon(Icons.tune)),
             ],
           ),
         ),
         body: const TabBarView(
-          children: [OverviewTab(), RiskTab(), StrategiesTab(), TradesTab()],
+          children: [EquityTab(), PositionsTab(), FillsTab(), ParametersTab()],
         ),
       ),
     );
@@ -83,28 +69,22 @@ class DashboardScreen extends StatelessWidget {
 
 String _money(double v) => '${v < 0 ? '-' : ''}\$${v.abs().toStringAsFixed(2)}';
 
-class OverviewTab extends StatelessWidget {
-  const OverviewTab({super.key});
+class EquityTab extends StatelessWidget {
+  const EquityTab({super.key});
 
   @override
   Widget build(BuildContext context) {
     final status = context.select<OculusState, DashboardStatus?>((s) => s.status);
-    final liveEquity = context.select<OculusState, double?>((s) => s.liveEquity);
+    final curve = context.select<OculusState, Map<String, double>>((s) => s.equityCurve);
     final connected = context.select<OculusState, bool>((s) => s.isConnected);
-    final risk = context.select<OculusState, RiskSummary?>((s) => s.riskSummary);
-    final trades = context.select<OculusState, List<Map<String, dynamic>>>((s) => s.trades);
-    final tradesTotal = context.select<OculusState, int>((s) => s.tradesTotal);
     if (status == null) return const SizedBox.shrink();
 
-    final equity = liveEquity ?? status.equity;
-    final pnl = status.dailyPnl;
     final items = <(String, String)>[
       ('Mode', status.mode),
-      if (status.symbol != null) ('Symbol', status.symbol!),
-      ('Paper trading halted', status.tradingHalted ? 'Yes${status.haltReason == null ? '' : ' (${status.haltReason})'}' : 'No'),
+      ('Symbol', status.symbol ?? 'SYNTH'),
       ('Active positions', '${status.activePositions}'),
-      ('Daily PnL', pnl == null ? 'Unknown' : _money(pnl)),
-      ('Live stream', connected ? 'Connected' : 'Disconnected'),
+      ('Daily PnL', status.dailyPnl == null ? 'Unknown' : _money(status.dailyPnl!)),
+      ('Paper API', connected ? 'Connected' : 'Disconnected'),
     ];
 
     return RefreshIndicator(
@@ -114,17 +94,19 @@ class OverviewTab extends StatelessWidget {
         children: [
           Semantics(
             sortKey: const OrdinalSortKey(1),
-            label: 'Current equity ${_money(equity)}',
+            label: 'Current equity ${_money(status.equity)}',
             excludeSemantics: true,
-            child: Text('Equity: ${_money(equity)}',
+            child: Text('Equity: ${_money(status.equity)}',
                 style: Theme.of(context).textTheme.headlineMedium),
           ),
-          if (status.isStale)
-            const Text('Status is stale: the paper trader has not updated it recently.'),
-          const SizedBox(height: 8),
-          const KillSwitchCard(),
-          const SizedBox(height: 8),
-          const OrderTicketCard(),
+          const SizedBox(height: 16),
+          SizedBox(
+            height: 300,
+            child: RepaintBoundary(
+              child: EquityChart(provider: JsonEquityCurve(curve)),
+            ),
+          ),
+          const SizedBox(height: 16),
           for (final (i, (label, value)) in items.indexed)
             Semantics(
               sortKey: OrdinalSortKey(i + 2.0),
@@ -138,78 +120,71 @@ class OverviewTab extends StatelessWidget {
                 ),
               ),
             ),
-          if (risk != null) ...[
-            const SizedBox(height: 16),
-            DrawdownGauge(
-              label: 'Rolling ${risk.windowHours}h drawdown',
-              drawdown: risk.rollingDd,
-              limit: risk.rollingDailyDdLimit,
-            ),
-            const SizedBox(height: 12),
-            DrawdownGauge(
-              label: 'Static drawdown',
-              drawdown: risk.staticDd,
-              limit: risk.staticDdKillLimit,
-            ),
-          ],
-          const SizedBox(height: 16),
-          TradeAnalyticsSummary(trades: trades, total: tradesTotal),
-          const SizedBox(height: 16),
-          SizedBox(
-            height: 300,
-            child: RepaintBoundary(
-              child: Selector<OculusState, Map<String, dynamic>>(
-                selector: (_, state) => state.equityCurve,
-                builder: (context, curve, _) =>
-                    EquityChart(provider: JsonEquityCurve(curve)),
-              ),
-            ),
-          ),
         ],
       ),
     );
   }
 }
 
-/// Champion-ensemble members from /api/tournament_leaderboard.
-class StrategiesTab extends StatelessWidget {
-  const StrategiesTab({super.key});
+class PositionsTab extends StatelessWidget {
+  const PositionsTab({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final leaders = context.select<OculusState, List<Map<String, dynamic>>>((s) => s.leaders);
-    final error = context.select<OculusState, String?>((s) => s.leaderboardError);
-    if (leaders.isEmpty) {
-      return Center(child: Text(error == null ? 'No strategies available' : 'Strategies unavailable: $error'));
+    final positions = context.select<OculusState, List<Map<String, dynamic>>>((s) => s.positions);
+    if (positions.isEmpty) {
+      return const Center(child: Text('No open positions in this paper run'));
     }
     return RefreshIndicator(
       onRefresh: () => context.read<OculusState>().refresh(),
       child: ListView.builder(
         padding: const EdgeInsets.all(16),
-        itemCount: leaders.length,
+        itemCount: positions.length,
         itemBuilder: (context, index) {
-          final m = leaders[index];
-          final rank = m['rank'] ?? index + 1;
-          final ensemble = (m['ensemble'] ?? 'unknown').toString();
-          final symbol = (m['symbol'] ?? '').toString();
-          final bar = m['barMinutes'];
-          final fitness = m['fitness'];
-          final holdout = m['holdoutPassed'];
-          final subtitle = [
-            if (symbol.isNotEmpty) symbol,
-            if (bar is num) '${bar.toInt()}m bars',
-            fitness is num ? 'fitness ${fitness.toStringAsFixed(4)}' : 'no fitness',
-            holdout == true ? 'holdout passed' : holdout == false ? 'holdout failed' : 'holdout n/a',
-          ].join(' · ');
+          final row = positions[index];
+          return Card(
+            child: ListTile(
+              leading: Text((row['symbol'] ?? 'SYNTH').toString()),
+              title: Text((row['side'] ?? 'FLAT').toString()),
+              subtitle: Text('qty ${row['qty'] ?? 0} · avg ${row['avg_price'] ?? 0}'),
+              trailing: Text(_money((row['unrealized'] as num?)?.toDouble() ?? 0.0)),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Fills from the lite engine's paper client, newest first.
+class FillsTab extends StatelessWidget {
+  const FillsTab({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final fills = context.select<OculusState, List<Map<String, dynamic>>>((s) => s.fills);
+    if (fills.isEmpty) {
+      return const Center(child: Text('No fills in this paper run'));
+    }
+    final newestFirst = fills.reversed.toList(growable: false);
+    return RefreshIndicator(
+      onRefresh: () => context.read<OculusState>().refresh(),
+      child: ListView.builder(
+        padding: const EdgeInsets.all(16),
+        itemCount: newestFirst.length,
+        itemBuilder: (context, index) {
+          final fill = newestFirst[index];
+          final qty = (fill['qty'] as num?)?.toDouble() ?? 0.0;
+          final price = (fill['price'] as num?)?.toDouble() ?? 0.0;
           return Semantics(
             sortKey: OrdinalSortKey(index.toDouble()),
-            label: 'Rank $rank, $ensemble, $subtitle',
+            label: 'Fill ${fill['side']} $qty at $price',
             excludeSemantics: true,
             child: Card(
               child: ListTile(
-                leading: Text('#$rank'),
-                title: Text(ensemble),
-                subtitle: Text(subtitle),
+                title: Text('${fill['side'] ?? 'BUY'} · ${fill['symbol'] ?? 'SYNTH'}'),
+                subtitle: Text('ts ${fill['ts'] ?? 0} · ${fill['liquidity'] ?? 'TAKER'}'),
+                trailing: Text('$qty @ ${price.toStringAsFixed(4)}'),
               ),
             ),
           );
@@ -219,51 +194,15 @@ class StrategiesTab extends StatelessWidget {
   }
 }
 
-/// Closed trades from /api/trades, newest first.
-class TradesTab extends StatelessWidget {
-  const TradesTab({super.key});
+class ParametersTab extends StatelessWidget {
+  const ParametersTab({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final trades = context.select<OculusState, List<Map<String, dynamic>>>((s) => s.trades);
-    final loading = context.select<OculusState, bool>((s) => s.tradesLoading);
-    final error = context.select<OculusState, String?>((s) => s.tradesError);
-    if (loading && trades.isEmpty) {
-      return const Center(child: CircularProgressIndicator());
-    }
-    if (error != null) {
-      return Center(child: Text('Error loading trades: $error'));
-    }
-    if (trades.isEmpty) {
-      return const Center(child: Text('No trades available'));
-    }
-    final newestFirst = trades.reversed.toList(growable: false);
+    final parameters = context.select<OculusState, List<Map<String, dynamic>>>((s) => s.parameters);
     return RefreshIndicator(
       onRefresh: () => context.read<OculusState>().refresh(),
-      child: ListView.builder(
-        padding: const EdgeInsets.all(16),
-        itemCount: newestFirst.length,
-        itemBuilder: (context, index) {
-          final t = newestFirst[index];
-          final symbol = (t['symbol'] ?? 'Unknown').toString();
-          final direction = (t['direction'] ?? '').toString();
-          final pnl = t['pnl'];
-          final pnlText = pnl is num ? _money(pnl.toDouble()) : 'n/a';
-          final exit = (t['exitTime'] ?? '').toString();
-          return Semantics(
-            sortKey: OrdinalSortKey(index.toDouble()),
-            label: 'Trade $symbol $direction, profit and loss $pnlText',
-            excludeSemantics: true,
-            child: Card(
-              child: ListTile(
-                title: Text('$symbol $direction'.trim()),
-                subtitle: Text(exit),
-                trailing: Text(pnlText),
-              ),
-            ),
-          );
-        },
-      ),
+      child: ParameterPanel(parameters: parameters),
     );
   }
 }
