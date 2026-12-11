@@ -3,7 +3,7 @@ name = "oculus-trader"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Small paper-first trader with an explicitly gated live path"
+description = "Paper-first trader, gated live path, and read-only paper API"
 
 [dependencies]
 oculus-backtester = { path = "../backtester" }
@@ -17,3 +17,7 @@ path = "src/lib.rs"
 [[bin]]
 name = "oculus-trader"
 path = "src/main.rs"
+
+[[bin]]
+name = "oculus-paper-api"
+path = "src/bin/paper_api.rs"
