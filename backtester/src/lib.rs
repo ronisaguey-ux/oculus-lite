@@ -12,7 +12,7 @@ use std::path::Path;
 
 use oculus_config_rs::Params;
 use oculus_execution::client::{ExecutionClient, PaperClient};
-use oculus_execution::models::{Bar, Order, OrderType, Side};
+use oculus_execution::models::{Bar, Fill, Order, OrderType, Side};
 use oculus_execution::protection::{AccountState, RiskGuard, RiskLimits};
 use oculus_execution::trailing::TrailingStop;
 use oculus_indicators::atr::Atr;
@@ -141,6 +141,12 @@ pub struct Report {
     pub turnover: f64,
     pub equity_first: f64,
     pub equity_last: f64,
+    /// Full marked-to-market series, exposed to the lite dashboard.
+    pub equity_curve: Vec<f64>,
+    /// Every fill produced by the paper client, newest last.
+    pub fill_rows: Vec<Fill>,
+    /// Every closed trade, newest last.
+    pub trade_rows: Vec<Trade>,
 }
 
 impl fmt::Display for Report {
@@ -360,6 +366,9 @@ pub fn run(params: &Params, bars: &[Bar]) -> Result<Report, String> {
         turnover: if avg_equity > 0.0 { turnover_notional / avg_equity } else { 0.0 },
         equity_first,
         equity_last,
+        equity_curve,
+        fill_rows: client.fills().to_vec(),
+        trade_rows: trades,
     })
 }
 
