@@ -1,19 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'dart:math' as math;
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../services/equity_data_provider.dart';
 
-class EquityChart extends ConsumerStatefulWidget {
+/// Equity curve chart. The lite dashboard passes the data provider directly;
+/// the companion app's global provider/watch machinery was removed with its
+/// private websocket feed.
+class EquityChart extends StatefulWidget {
   final int maxPoints;
+  final EquityDataProvider provider;
 
-  const EquityChart({super.key, this.maxPoints = 1000});
+  const EquityChart({super.key, required this.provider, this.maxPoints = 1000});
 
   @override
-  ConsumerState<EquityChart> createState() => _EquityChartState();
+  State<EquityChart> createState() => _EquityChartState();
 }
 
-class _EquityChartState extends ConsumerState<EquityChart> {
+class _EquityChartState extends State<EquityChart> {
   Map<String, double>? _cachedCurve;
   List<FlSpot>? _cachedSpots;
   int? _cachedMaxPoints;
@@ -181,7 +184,7 @@ class _EquityChartState extends ConsumerState<EquityChart> {
     return Builder(
       builder: (context) {
         try {
-          final equityCurve = ref.watch(equityDataProvider).getEquityCurve();
+          final equityCurve = widget.provider.getEquityCurve();
           if (equityCurve.isEmpty) {
             _cachedWidget = null;
             return const Center(child: Text('No equity data available'));
