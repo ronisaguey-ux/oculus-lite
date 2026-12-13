@@ -76,6 +76,16 @@ It ships as source and has **not** been built in this environment. It is a read-
 
 Fifty slots across five groups — `signal`, `entry`, `exit`, `risk`, `sizing`. Every value in `config/params.yaml` is a neutral, illustrative default, documented with the range it accepts. They are **not** tuned to any market, and changing them is how you explore the system: edit, re-run, compare. Nothing adapts itself.
 
+## Our stack
+
+Built inside our own agent stack and recommended alongside it:
+
+- [commit-condom](https://github.com/ronisaguey-ux/commit-condom) — the pre-push gate these commits go through: file and line caps, conventional subjects, secret scan.
+- [tool-call-compactor](https://github.com/ronisaguey-ux/tool-call-compactor) — one MCP entry point for the agent: grouped tools, budgeted results, a single config line.
+
+This project still runs standalone, but outside that stack you re-wire delivery, model fallback
+and the commit gate yourself.
+
 ## License
 
 Apache License 2.0 — see [LICENSE](LICENSE).
